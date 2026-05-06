@@ -1,0 +1,52 @@
+version: '3.8'
+
+services:
+  # =========================================================
+  # MySQL 8.0
+  # =========================================================
+  mysql:
+    image: mysql:8.0
+    container_name: taskmanager_mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: RootPass2024!
+      MYSQL_DATABASE:      taskmanager_db
+      MYSQL_USER:          taskuser
+      MYSQL_PASSWORD:      TaskPass2024!
+    ports:
+      - "3307:3306"            # Exponer en 3307 para no conflicto con MySQL local
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./Database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-pRootPass2024!"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # =========================================================
+  # TaskManager API
+  # =========================================================
+  api:
+    build:
+      context: .
+      dockerfile: src/TaskManagerAPI/Dockerfile
+    container_name: taskmanager_api
+    restart: unless-stopped
+    ports:
+      - "5000:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ConnectionStrings__DefaultConnection=Server=mysql;Port=3306;Database=taskmanager_db;User=taskuser;Password=TaskPass2024!;CharSet=utf8mb4;
+      - JwtSettings__SecretKey=DOCKER_CLAVE_SECRETA_PRODUCCION_32CHARS_MIN
+      - JwtSettings__Issuer=TaskManagerAPI
+      - JwtSettings__Audience=TaskManagerClient
+      - JwtSettings__ExpirationMinutes=60
+    depends_on:
+      mysql:
+        condition: service_healthy
+    volumes:
+      - ./logs:/app/logs
+
+volumes:
+  mysql_data:
